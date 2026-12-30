@@ -74,6 +74,11 @@ tauri-plugin-single-instance = "2.5"
 # (gtk3), and Windows gets its current message box style.
 rfd = { version = "0.18", default-features = false, features = ["common-controls-v6", "gtk3"] }
 
+# Linux: the event loop that draws that message box (see `cannot_start`).
+# Keep this the version Tauri uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+glib = "0.22"
+
 [lints]
 workspace = true
 

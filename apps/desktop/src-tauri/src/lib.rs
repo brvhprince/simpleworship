@@ -88,12 +88,23 @@ fn cannot_start(app: &tauri::AppHandle, error: &(dyn std::error::Error + 'static
              {error}\n\nThe log has the details: {logs}"
         )
     };
-    rfd::MessageDialog::new()
+    // On Linux the box is drawn by this thread's own event loop, so simply
+    // waiting for it here would hang: nothing would be left to draw it. Run
+    // the loop until the box is closed instead.
+    #[cfg(target_os = "linux")]
+    use rfd::AsyncMessageDialog as MessageDialog;
+    #[cfg(not(target_os = "linux"))]
+    use rfd::MessageDialog;
+
+    let dialog = MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
         .set_title("SimpleWorship cannot start")
         .set_description(message)
-        .set_buttons(rfd::MessageButtons::Ok)
-        .show();
+        .set_buttons(rfd::MessageButtons::Ok);
+    #[cfg(not(target_os = "linux"))]
+    dialog.show();
+    #[cfg(target_os = "linux")]
+    glib::MainContext::default().block_on(dialog.show());
     std::process::exit(1);
 }
 
