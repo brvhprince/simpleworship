@@ -109,7 +109,7 @@ impl State {
     fn fade_progress(&self, now: Instant) -> Option<f32> {
         self.from.as_ref()?;
         let elapsed = now.saturating_duration_since(self.fade_started);
-        (elapsed < self.fade).then(|| elapsed.as_secs_f32() / self.fade.as_secs_f32())
+        (elapsed < self.fade).then_some(elapsed.as_secs_f32() / self.fade.as_secs_f32())
     }
 
     /// What is on screen at `now`.
