@@ -326,8 +326,10 @@ extra codecs on macOS and Windows. **MP4 files with H.264 video and AAC sound
 play everywhere** and are the safest choice. Other formats (HEVC, WebM, MOV)
 depend on the computer.
 
-On **Linux**, video playback uses GStreamer. Install its codec packages, for
-example on Ubuntu or Debian:
+On **Linux**, video playback uses GStreamer. The AppImage has what it needs
+built in, and the `.deb` and `.rpm` install it with the app. If you build
+SimpleWorship yourself, install the codec packages, for example on Ubuntu or
+Debian:
 
 ```sh
 sudo apt install gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav

@@ -10,7 +10,7 @@ rust-version.workspace = true
 [dependencies]
 libloading = "0.8"
 log = "0.4"
-tauri = "2.12"
+tauri = "2.13"
 thiserror.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]

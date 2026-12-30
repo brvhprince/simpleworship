@@ -22,7 +22,7 @@ name = "SimpleWorship"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = { version = "2.7", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
@@ -48,7 +48,7 @@ sw-ndi.workspace = true
 sw-server.workspace = true
 # protocol-asset serves media files to the webview (with range requests,
 # so videos can seek).
-tauri = { version = "2.12", features = ["protocol-asset", "macos-private-api"] }
+tauri = { version = "2.13", features = ["protocol-asset", "macos-private-api"] }
 tauri-plugin-dialog = "2.8"
 tauri-plugin-log = "2.10"
 tauri-plugin-opener = "2.7"
