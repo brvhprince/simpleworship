@@ -294,10 +294,12 @@ struct Segment {
 /// Divides a passage into its [`Segment`]s, given the verses found.
 ///
 /// They are in the order typed, which is the order they are preached in:
-/// "John 8:15-22, 11-13" starts at verse 15. A part that carries on from the
-/// one before it ("8:11-13, 14-22"), or repeats some of it, joins it.
+/// "John 8:15-22, 11-13" starts at verse 15. A part that starts inside or
+/// just after the one before it ("8:11-13, 14-22") joins it. One that goes
+/// back ("8:12-13, 11-12") stays as typed, even if a verse is then shown
+/// twice: joining it would change where the passage starts.
 fn segments(passage: &Passage, found: &BTreeSet<VerseKey>) -> Vec<Segment> {
-    join_ranges(passage)
+    let mut segments: Vec<Segment> = join_ranges(passage)
         .into_iter()
         .filter_map(|span| {
             let keys: Vec<VerseKey> = found.range(span).copied().collect();
@@ -306,7 +308,11 @@ fn segments(passage: &Passage, found: &BTreeSet<VerseKey>) -> Vec<Segment> {
                 keys,
             })
         })
-        .collect()
+        .collect();
+    // "3:16, 18, 16" in a Bible without verse 18: the same verses twice
+    // running, which are one part.
+    segments.dedup_by(|part, previous| part.keys == previous.keys);
+    segments
 }
 
 /// The verses each of a passage's ranges covers, in the order typed, with a
@@ -721,6 +727,32 @@ mod tests {
             let captions: Vec<_> = shown(input, &john, &[]).into_iter().map(|s| s.0).collect();
             assert_eq!(captions, ["John 8:11–13 (KJV)"; 3], "input {input:?}");
         }
+    }
+
+    #[test]
+    fn a_part_that_goes_back_stays_as_typed() {
+        let john = [(8, 11, "a"), (8, 12, "b"), (8, 13, "c")];
+        assert_eq!(
+            shown("jn 8:12-13, 11-12", &john, &[]),
+            [
+                ("John 8:12–13 (KJV)".to_owned(), 12),
+                ("John 8:12–13 (KJV)".to_owned(), 13),
+                ("John 8:11–12 (KJV)".to_owned(), 11),
+                ("John 8:11–12 (KJV)".to_owned(), 12),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_part_repeated_around_a_missing_verse_is_shown_once() {
+        let john = [(3, 16, "a")];
+        assert_eq!(
+            shown("jn 3:16, 18, 16", &john, &[]),
+            [("John 3:16 (KJV)".to_owned(), 16)]
+        );
+        // With the verse there, all three are shown.
+        let john = [(3, 16, "a"), (3, 18, "b")];
+        assert_eq!(shown("jn 3:16, 18, 16", &john, &[]).len(), 3);
     }
 
     #[test]

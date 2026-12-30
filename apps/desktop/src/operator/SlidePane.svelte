@@ -108,9 +108,9 @@
   <!-- biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the keyboard has Enter and the Go Live button -->
   <div
     class="main-view"
-    class:sendable={onactivate && pane}
+    class:sendable={onactivate && selectedFrame}
     role="presentation"
-    ondblclick={() => pane && onactivate?.(pane.selected)}
+    ondblclick={() => pane && selectedFrame && onactivate?.(pane.selected)}
   >
     <ScaledCanvas>
       {#if kind === "live" && output}

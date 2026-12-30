@@ -57,7 +57,7 @@
   const urls = getMediaUrls();
   let filter = $state<Filter>("all");
   let searchQuery = $state("");
-  /** The item last clicked: the one the single-item buttons act on. */
+  /** The item last clicked, where a Shift-click range starts (see `selected`). */
   let selectedId: string | null = $state(null);
   /** Every picked item (more than one with ⌘/Ctrl- or Shift-click). */
   const picked = new SvelteSet<string>();
@@ -73,9 +73,16 @@
               item.name.toLowerCase().includes(searchQuery.trim().toLowerCase()),
           ),
   );
-  const selected = $derived(media.list.find((item) => item.id === selectedId) ?? null);
   /** The picked items, in the order they are shown. */
   const pickedItems = $derived(shown.filter((item) => picked.has(item.id)));
+  /**
+   * The item the single-item buttons and the Delete key act on: always one
+   * that is highlighted. The item last clicked is not, if that ⌘/Ctrl-click
+   * took it out of the picked ones or a search has hidden it since.
+   */
+  const selected = $derived(
+    pickedItems.find((item) => item.id === selectedId) ?? pickedItems[0] ?? null,
+  );
   const logoId = $derived(engine.output?.logo?.media.id ?? null);
 
   async function chooseAndImport() {
@@ -185,10 +192,9 @@
 
   /** The Delete key: what is highlighted, as the toolbar's Delete does. */
   function removeHighlighted() {
-    const [first, ...others] = pickedItems;
     // Media is deleted on the main computer.
-    if (!first || link.joined) return;
-    void attempt(others.length > 0 ? removePicked : () => remove(first));
+    if (link.joined) return;
+    void (pickedItems.length > 1 ? attempt(removePicked) : onSelected(remove));
   }
 
   /** The Aspect Ratio choices, as in the toolbar's list. */

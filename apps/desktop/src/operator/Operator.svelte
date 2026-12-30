@@ -210,10 +210,7 @@
       kind="preview"
       pane={engine.preview}
       onselect={(index) => engine.dispatch({ type: "selectPreviewSlide", index })}
-      onactivate={(index) => {
-        engine.dispatch({ type: "selectPreviewSlide", index });
-        engine.dispatch({ type: "goLive" });
-      }}
+      onactivate={(index) => engine.sendPreviewSlideLive(index)}
     >
       {#snippet actions()}
         <Button

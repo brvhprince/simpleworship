@@ -184,6 +184,9 @@
   // would make the second click of a double-click land on another.
   $effect(() => {
     void chapterVerses;
+    // A longer passage from the same verse ("3:16", then "3:16-18") too:
+    // the list may have been scrolled away since.
+    void passage;
     if (searching || !verseList || firstSelected === null) return;
     if (untrack(() => query) === clickedQuery) return;
     const verse = verseList.querySelector(`[data-verse="${firstSelected}"]`);
