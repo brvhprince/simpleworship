@@ -53,6 +53,15 @@ jobs:
         if: runner.os == 'macOS'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
+      # The AppImage carries its own copy of the GStreamer plugins, taken
+      # from this computer (`bundleMediaFramework` in tauri.conf.json).
+      # Without them it plays no video.
+      - name: Video and sound plugins for the AppImage
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get install -y gstreamer1.0-plugins-base
+          gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
+
       - name: Use the Apple signing certificate, if configured
         if: runner.os == 'macOS'
         shell: bash

@@ -39,7 +39,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["app", "dmg", "nsis", "msi", "appimage", "deb", "rpm"],
     "category": "Productivity",
     "shortDescription": "Free, open-source worship presentation software.",
     "licenseFile": "../../../LICENSE",
@@ -89,6 +89,9 @@
       }
     },
     "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      },
       "deb": {
         "depends": ["gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-libav"]
       },
