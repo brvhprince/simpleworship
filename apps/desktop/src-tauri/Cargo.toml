@@ -68,9 +68,11 @@ ts-rs.workspace = true
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2.5"
-# A message box before any window exists, when the library cannot be opened
-# (the same version the dialog plugin uses, with its features).
-rfd = { version = "0.16", default-features = false }
+# A message box before any window exists, when the library cannot be opened.
+# Keep this the version the dialog plugin uses, so only one copy is built.
+# The features are the plugin's own: Linux does not build without a backend
+# (gtk3), and Windows gets its current message box style.
+rfd = { version = "0.18", default-features = false, features = ["common-controls-v6", "gtk3"] }
 
 [lints]
 workspace = true
