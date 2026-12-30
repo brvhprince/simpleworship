@@ -4266,6 +4266,7 @@ dependencies = [
  "fontdb",
  "futures-util",
  "gethostname",
+ "glib",
  "imagesize",
  "keyring",
  "local-ip-address",
