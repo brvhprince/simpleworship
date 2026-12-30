@@ -6,7 +6,8 @@
   drop them, or put typed slides between them.
 
   Click to select, double-click to preview, drag onto the schedule (or onto
-  a schedule item, to add the slides to it).
+  a schedule item, to add the slides to it). Delete asks to delete the
+  selected one.
 -->
 <script lang="ts">
   import type { Presentation, SlideDeck } from "@simpleworship/protocol";
@@ -31,6 +32,7 @@
     uuidV7,
   } from "../../lib/api.ts";
   import { showContextMenu } from "../../lib/context-menu.ts";
+  import { deleteKey } from "../../lib/delete-key.ts";
   import { PRESENTATION_DRAG_TYPE } from "../../lib/drag.ts";
   import { engine } from "../../lib/engine.svelte.ts";
   import { frameAt } from "../../lib/frames.ts";
@@ -158,6 +160,13 @@
     if (answer === "delete") await attempt(() => deletePresentation(deck.id));
   }
 
+  /** The Delete key: the presentation highlighted, if it is still listed. */
+  function removeHighlighted() {
+    const deck = shown.find((one) => one.id === selectedId);
+    // Presentations are changed on the main computer.
+    if (deck && !link.joined) void remove(deck);
+  }
+
   async function attempt(action: () => Promise<void>) {
     try {
       await action();
@@ -232,7 +241,12 @@
     </Button>
   </div>
 
-  <ul class="grid" aria-label={t("decks.list")}>
+  <ul
+    class="grid"
+    aria-label={t("decks.list")}
+    tabindex="-1"
+    {@attach deleteKey(removeHighlighted)}
+  >
     {#each shown as deck (deck.id)}
       {@const slides = covers[deck.id]}
       {@const cover = slides ? frameAt(slides, 0) : null}
@@ -306,6 +320,8 @@
 
   .grid {
     list-style: none;
+    /* Focused by a click only, for the Delete key; the card shows it. */
+    outline: none;
     margin: 0;
     padding: var(--sw-space-3);
     display: grid;

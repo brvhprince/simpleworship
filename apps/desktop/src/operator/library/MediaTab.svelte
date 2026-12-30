@@ -6,6 +6,7 @@
 
   - Import… copies files into the library (videos can take a moment).
   - Click to select, double-click to preview, drag onto the schedule.
+  - Delete asks to delete what is picked.
   - ⌘/Ctrl-click or Shift-click to pick several; dragging them onto the
     schedule (or "Add as Slideshow") makes one slideshow item.
   - "Set as Logo" makes the selected image or video what the Logo button
@@ -30,6 +31,7 @@
     showMediaInPreview,
   } from "../../lib/api.ts";
   import { showContextMenu } from "../../lib/context-menu.ts";
+  import { deleteKey } from "../../lib/delete-key.ts";
   import { MEDIA_DRAG_TYPE } from "../../lib/drag.ts";
   import { engine } from "../../lib/engine.svelte.ts";
   import { formatBytes, formatDuration } from "../../lib/format.ts";
@@ -179,6 +181,14 @@
     } catch (error) {
       engine.showError(error);
     }
+  }
+
+  /** The Delete key: what is highlighted, as the toolbar's Delete does. */
+  function removeHighlighted() {
+    const [first, ...others] = pickedItems;
+    // Media is deleted on the main computer.
+    if (!first || link.joined) return;
+    void attempt(others.length > 0 ? removePicked : () => remove(first));
   }
 
   /** The Aspect Ratio choices, as in the toolbar's list. */
@@ -377,7 +387,12 @@
   {/if}
 
   {#if filter !== "camera"}
-    <ul class="grid" aria-label={t("media.list")}>
+    <ul
+      class="grid"
+      aria-label={t("media.list")}
+      tabindex="-1"
+      {@attach deleteKey(removeHighlighted)}
+    >
       {#each shown as item (item.id)}
         <li>
           <button
@@ -491,6 +506,8 @@
 
   .grid {
     list-style: none;
+    /* Focused by a click only, for the Delete key; the card shows it. */
+    outline: none;
     margin: 0;
     padding: var(--sw-space-3);
     display: grid;
