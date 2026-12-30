@@ -2,6 +2,7 @@
   @component
   The theme library: every theme as a preview, which theme songs, scripture
   and text use by default, and buttons to create, edit and delete themes.
+  Delete asks to delete the selected one.
 -->
 <script lang="ts">
   import type { ThemeCategory, ThemeDefaults, ThemeRecord } from "@simpleworship/protocol";
@@ -9,6 +10,7 @@
   import { Button } from "@simpleworship/ui";
   import { deleteTheme, saveTheme, setThemeDefaults, uuidV7 } from "../../lib/api.ts";
   import { showContextMenu } from "../../lib/context-menu.ts";
+  import { deleteKey } from "../../lib/delete-key.ts";
   import { engine } from "../../lib/engine.svelte.ts";
   import { t } from "../../lib/i18n/i18n.svelte.ts";
   import { link } from "../../lib/link.svelte.ts";
@@ -108,6 +110,12 @@
     }
   }
 
+  /** The Delete key: the theme highlighted, if it is still listed. */
+  function removeHighlighted() {
+    const theme = shownThemes.find((one) => one.id === selectedId);
+    if (theme) void remove(theme);
+  }
+
   async function useFor(kind: keyof ThemeDefaults, theme: ThemeRecord) {
     try {
       await setThemeDefaults({ ...defaults, [kind]: theme.id });
@@ -201,7 +209,12 @@
     {/if}
   </div>
 
-  <ul class="grid" aria-label={t("themes.list")}>
+  <ul
+    class="grid"
+    aria-label={t("themes.list")}
+    tabindex="-1"
+    {@attach deleteKey(removeHighlighted)}
+  >
     {#each shownThemes as theme (theme.id)}
       <li>
         <button
@@ -276,6 +289,8 @@
 
   .grid {
     list-style: none;
+    /* Focused by a click only, for the Delete key; the card shows it. */
+    outline: none;
     margin: 0;
     padding: var(--sw-space-3);
     display: grid;

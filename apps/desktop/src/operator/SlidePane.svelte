@@ -7,7 +7,7 @@
   and transitions), so the operator sees exactly what the room sees.
 
   - Click a slide to select it.
-  - Double-click a slide (preview only) to send it live.
+  - Double-click a slide, or the large view, to send it live (preview only).
   - For a presentation or slideshow from the schedule, drag slides to
     reorder them, or remove one with its × (preview only). This changes the
     schedule item, not the library's presentation.
@@ -105,7 +105,13 @@
     <span class="actions">{@render actions?.()}</span>
   </header>
 
-  <div class="main-view">
+  <!-- biome-ignore lint/a11y/noStaticElementInteractions: a shortcut for the mouse; the keyboard has Enter and the Go Live button -->
+  <div
+    class="main-view"
+    class:sendable={onactivate && selectedFrame}
+    role="presentation"
+    ondblclick={() => pane && selectedFrame && onactivate?.(pane.selected)}
+  >
     <ScaledCanvas>
       {#if kind === "live" && output}
         <!-- Muted: only the projector plays sound. -->
@@ -268,6 +274,13 @@
     border: 2px solid var(--pane-color);
     border-radius: var(--sw-radius-small);
     overflow: hidden;
+  }
+
+  .main-view.sendable {
+    cursor: pointer;
+    /* A double-click sends the slide live; it must not select its words. */
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .slides {

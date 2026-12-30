@@ -81,6 +81,21 @@ export class EngineStore {
     this.#transport.dispatch(command).catch((error) => this.showError(error));
   }
 
+  /**
+   * Selects a slide of the preview and sends it live. Going live waits for
+   * the selection: commands sent together can arrive in either order, and
+   * going live moves the preview on to the next schedule item, which the
+   * selection would then change.
+   */
+  async sendPreviewSlideLive(index: number): Promise<void> {
+    try {
+      await this.#transport.dispatch({ type: "selectPreviewSlide", index });
+      await this.#transport.dispatch({ type: "goLive" });
+    } catch (error) {
+      this.showError(error);
+    }
+  }
+
   /** Shows an error message to the operator for a few seconds. */
   showError(error: unknown): void {
     this.error = error instanceof Error ? error.message : String(error);

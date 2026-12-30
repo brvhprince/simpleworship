@@ -5,6 +5,7 @@
   - Type a reference ("jn 3:16-18") and press Enter to preview it; press
     Enter again to send it live. Or type words ("love is patient") to
     search the Bible.
+  - Several passages can be typed at once ("jn 8:11-13, 9:2, isa 2:6").
   - Or pick a book, a chapter and verses. Click a verse to show it in the
     preview; shift-click another to show everything in between;
     double-click to send it live. Clicking a search result previews it and
@@ -18,8 +19,10 @@
     ReferenceFeedback,
     ScriptureOptions,
     Verse,
+    VerseRange,
   } from "@simpleworship/protocol";
   import { Button } from "@simpleworship/ui";
+  import { untrack } from "svelte";
   import {
     addScriptureToSchedule,
     bibleChapter,
@@ -55,6 +58,10 @@
   let searchResults: Verse[] = $state.raw(scriptureState.searchResults);
   /** The verse a shift-click range starts from. */
   let anchorVerse: number | null = null;
+  /** The list of verses, scrolled to a passage chosen elsewhere. */
+  let verseList: HTMLOListElement | undefined = $state();
+  /** The reference last written by clicking a verse in that list. */
+  let clickedQuery: string | null = null;
   let managing = $state(false);
   /** Passages the assistant suggested for the words typed. */
   let ideas: {
@@ -129,6 +136,7 @@
   // Understand what is typed: a reference, or words to search for.
   $effect(() => {
     const text = query;
+    if (text !== clickedQuery) clickedQuery = null; // Something else was typed.
     const timer = setTimeout(async () => {
       if (!text.trim()) {
         feedback = null;
@@ -159,9 +167,37 @@
     const book = currentBookId;
     const chapter = currentChapter;
     chapterVerses = [];
+    clickedQuery = null; // A new list: nothing in it was clicked yet.
     if (id && book && chapter) {
       bibleChapter(id, book, chapter).then((verses) => (chapterVerses = verses));
     }
+  });
+
+  /** Where the passage starts in the chapter shown: the first verse typed
+   *  that this Bible has, so 15 for "John 8:15-22, 11-13", as on the slides. */
+  const firstSelected = $derived.by(() => {
+    for (const range of passage?.ranges ?? []) {
+      const first = chapterVerses.find(({ verse }) => isInRange(verse, range));
+      if (first) return first.verse;
+    }
+    return null;
+  });
+
+  // Bring the passage into view, to read before showing it. Not after a
+  // click in the list itself: the verse is in view, and moving it away
+  // would make the second click of a double-click land on another.
+  $effect(() => {
+    void chapterVerses;
+    // A longer passage from the same verse ("3:16", then "3:16-18") too:
+    // the list may have been scrolled away since.
+    void passage;
+    if (searching || !verseList || firstSelected === null) return;
+    if (untrack(() => query) === clickedQuery) return;
+    const verse = verseList.querySelector(`[data-verse="${firstSelected}"]`);
+    if (!verse) return;
+    // Only this list: scrollIntoView could move the whole window too.
+    verseList.scrollTop +=
+      verse.getBoundingClientRect().top - verseList.getBoundingClientRect().top;
   });
 
   // ── Picking with the mouse ─────────────────────────────────────────────
@@ -193,12 +229,14 @@
       );
       if (hasRange && isSelected(verse)) {
         anchorVerse = verse;
+        clickedQuery = query;
         void preview(passage);
         return;
       }
       anchorVerse = verse;
       choose(currentBook, currentChapter, verse, verse);
     }
+    clickedQuery = query;
     // A click on a verse shows it (or the range) in the preview at once.
     void preview(passage);
   }
@@ -223,17 +261,19 @@
     }
   }
 
+  /** Whether a verse of the chapter shown is in the passage. */
   function isSelected(verse: number): boolean {
-    return (
-      passage?.ranges.some((range) => {
-        const { start, end } = range;
-        if (currentChapter === null) return false;
-        const position = currentChapter * 1000 + verse;
-        const first = start.chapter * 1000 + (start.verse ?? 0);
-        const last = end.chapter * 1000 + (end.verse ?? 999);
-        return position >= first && position <= last;
-      }) ?? false
-    );
+    return passage?.ranges.some((range) => isInRange(verse, range)) ?? false;
+  }
+
+  /** Whether a verse of the chapter shown is in one of the passage's ranges. */
+  function isInRange(verse: number, { start, end, book }: VerseRange): boolean {
+    // The chapter shown is in the passage's (first) book.
+    if (currentChapter === null || (book ?? currentBookId) !== currentBookId) return false;
+    const position = currentChapter * 1000 + verse;
+    const first = start.chapter * 1000 + (start.verse ?? 0);
+    const last = end.chapter * 1000 + (end.verse ?? 999);
+    return position >= first && position <= last;
   }
 
   // ── Showing ────────────────────────────────────────────────────────────
@@ -287,16 +327,20 @@
 
   /** A reference Listen heard: select it and show it in the preview. */
   function showHeard(heard: Heard): Promise<boolean> {
-    query = heard.reference;
-    passage = heard.passage;
+    selectHeard(heard);
     return preview(heard.passage);
   }
 
   /** A double-click on a heard reference: straight to live. */
   async function sendHeardLive(heard: Heard) {
+    selectHeard(heard);
+    await sendLive(heard.passage);
+  }
+
+  function selectHeard(heard: Heard) {
+    clickedQuery = null; // Scroll to it, even if a click chose the same verse.
     query = heard.reference;
     passage = heard.passage;
-    await sendLive(heard.passage);
   }
 
   /**
@@ -504,7 +548,11 @@
         {/if}
       </fieldset>
 
-      <ol class="verses" aria-label={searching ? t("scripture.results") : t("scripture.verses")}>
+      <ol
+        class="verses"
+        bind:this={verseList}
+        aria-label={searching ? t("scripture.results") : t("scripture.verses")}
+      >
         {#if searching}
           {#if ideas && ideas.about === query.trim()}
             <li class="hint">{t("assistant.versesFor", { about: ideas.about })}</li>
@@ -536,6 +584,7 @@
               <button
                 type="button"
                 class:selected={isSelected(verse.verse)}
+                data-verse={verse.verse}
                 onclick={(event) => chooseVerse(verse.verse, event.shiftKey)}
                 ondblclick={() => sendLive()}
               >

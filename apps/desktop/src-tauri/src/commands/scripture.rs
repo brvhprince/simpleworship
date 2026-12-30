@@ -80,6 +80,7 @@ pub fn bible_chapter(
         ranges: vec![VerseRange {
             start: whole_chapter,
             end: whole_chapter,
+            book: None,
         }],
     };
     Ok(state.database().bibles().passage(id, &passage)?)

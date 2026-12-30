@@ -5,6 +5,7 @@
   - Type to search titles, authors and lyrics.
   - ↑/↓ move through the results; Enter or double-click sends the song to
     the preview pane.
+  - Delete asks to delete the selected song, as the button does.
   - Drag a song onto the schedule, or use “Add to Schedule”.
   - With the assistant on, Ask AI finds songs from a description ("the
     song about the blood that never loses its power"): the assistant names
@@ -23,6 +24,7 @@
   } from "../../lib/api.ts";
   import { assistant } from "../../lib/assistant.svelte.ts";
   import { showContextMenu } from "../../lib/context-menu.ts";
+  import { isDeleteKey } from "../../lib/delete-key.ts";
   import { SONG_DRAG_TYPE } from "../../lib/drag.ts";
   import { engine } from "../../lib/engine.svelte.ts";
   import { t } from "../../lib/i18n/i18n.svelte.ts";
@@ -192,6 +194,17 @@
     }
     event.preventDefault();
   }
+
+  /** Keys in the list itself, where Delete is not for editing the search. */
+  function handleResultKeys(event: KeyboardEvent) {
+    // Songs are deleted on the main computer.
+    if (isDeleteKey(event) && selected && !link.joined) {
+      event.preventDefault();
+      confirmingDelete = true;
+    } else {
+      handleListKeys(event);
+    }
+  }
 </script>
 
 <div class="songs-tab">
@@ -257,7 +270,7 @@
     aria-label={t("songs.list")}
     tabindex="0"
     aria-activedescendant={selectedId ? optionId(selectedId) : undefined}
-    onkeydown={handleListKeys}
+    onkeydown={handleResultKeys}
   >
     {#each results as song (song.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events: keys are handled by the listbox (handleListKeys) -->

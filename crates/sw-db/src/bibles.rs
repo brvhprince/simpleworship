@@ -244,7 +244,7 @@ impl<'db> Bibles<'db> {
             let rows = statement.query_map(
                 params![
                     id.to_string(),
-                    passage.book.0,
+                    passage.book_of(range).0,
                     range.start.chapter,
                     range.start.verse.unwrap_or(0),
                     range.end.chapter,
@@ -255,9 +255,8 @@ impl<'db> Bibles<'db> {
             for verse in rows {
                 let verse = verse?;
                 // Overlapping ranges ("3:16-18, 17") list each verse once.
-                let seen = verses
-                    .iter()
-                    .any(|v| (v.chapter, v.verse) == (verse.chapter, verse.verse));
+                let place = |v: &Verse| (v.book, v.chapter, v.verse);
+                let seen = verses.iter().any(|v| place(v) == place(&verse));
                 if !seen {
                     verses.push(verse);
                 }
@@ -428,6 +427,11 @@ mod tests {
             [(3, 15), (3, 16), (3, 17)]
         );
         assert!(passage("jn 9:1").is_empty());
+
+        // A range in another book is looked up in that book.
+        let two_books = passage("jn 3:16, gen 1:1");
+        let books: Vec<_> = two_books.iter().map(|verse| verse.book.0).collect();
+        assert_eq!(books, [43, 1]);
     }
 
     #[test]
