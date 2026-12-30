@@ -19,6 +19,7 @@
     ReferenceFeedback,
     ScriptureOptions,
     Verse,
+    VerseRange,
   } from "@simpleworship/protocol";
   import { Button } from "@simpleworship/ui";
   import { untrack } from "svelte";
@@ -172,11 +173,14 @@
     }
   });
 
-  /** Where the passage starts in the chapter shown: the first verse typed,
-   *  so 15 for "John 8:15-22, 11-13", as on the slides. */
+  /** Where the passage starts in the chapter shown: the first verse typed
+   *  that this Bible has, so 15 for "John 8:15-22, 11-13", as on the slides. */
   const firstSelected = $derived.by(() => {
-    const from = passage?.ranges[0]?.start.verse ?? 1;
-    return chapterVerses.find(({ verse }) => verse >= from && isSelected(verse))?.verse ?? null;
+    for (const range of passage?.ranges ?? []) {
+      const first = chapterVerses.find(({ verse }) => isInRange(verse, range));
+      if (first) return first.verse;
+    }
+    return null;
   });
 
   // Bring the passage into view, to read before showing it. Not after a
@@ -225,6 +229,7 @@
       );
       if (hasRange && isSelected(verse)) {
         anchorVerse = verse;
+        clickedQuery = query;
         void preview(passage);
         return;
       }
@@ -258,17 +263,17 @@
 
   /** Whether a verse of the chapter shown is in the passage. */
   function isSelected(verse: number): boolean {
-    return (
-      passage?.ranges.some((range) => {
-        const { start, end, book } = range;
-        // The chapter shown is in the passage's (first) book.
-        if (currentChapter === null || (book ?? currentBookId) !== currentBookId) return false;
-        const position = currentChapter * 1000 + verse;
-        const first = start.chapter * 1000 + (start.verse ?? 0);
-        const last = end.chapter * 1000 + (end.verse ?? 999);
-        return position >= first && position <= last;
-      }) ?? false
-    );
+    return passage?.ranges.some((range) => isInRange(verse, range)) ?? false;
+  }
+
+  /** Whether a verse of the chapter shown is in one of the passage's ranges. */
+  function isInRange(verse: number, { start, end, book }: VerseRange): boolean {
+    // The chapter shown is in the passage's (first) book.
+    if (currentChapter === null || (book ?? currentBookId) !== currentBookId) return false;
+    const position = currentChapter * 1000 + verse;
+    const first = start.chapter * 1000 + (start.verse ?? 0);
+    const last = end.chapter * 1000 + (end.verse ?? 999);
+    return position >= first && position <= last;
   }
 
   // ── Showing ────────────────────────────────────────────────────────────
@@ -322,16 +327,20 @@
 
   /** A reference Listen heard: select it and show it in the preview. */
   function showHeard(heard: Heard): Promise<boolean> {
-    query = heard.reference;
-    passage = heard.passage;
+    selectHeard(heard);
     return preview(heard.passage);
   }
 
   /** A double-click on a heard reference: straight to live. */
   async function sendHeardLive(heard: Heard) {
+    selectHeard(heard);
+    await sendLive(heard.passage);
+  }
+
+  function selectHeard(heard: Heard) {
+    clickedQuery = null; // Scroll to it, even if a click chose the same verse.
     query = heard.reference;
     passage = heard.passage;
-    await sendLive(heard.passage);
   }
 
   /**
