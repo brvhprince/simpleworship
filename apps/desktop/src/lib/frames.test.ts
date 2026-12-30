@@ -59,11 +59,14 @@ describe("frameAt", () => {
   it("shows the reference on the first scripture slide only when asked", () => {
     const scripture = { columns: [], verseNumbers: null };
     const slides = [
-      slide({ caption: "Jn 3:16", scripture }),
-      slide({ caption: "Jn 3:17", scripture }),
+      slide({ caption: "Jn 3:16–17", scripture }),
+      slide({ caption: "Jn 3:16–17", scripture }),
+      slide({ caption: "Jn 4:1", scripture }),
     ];
-    expect(frameAt(presentation(slides), 0)?.caption).toBe("Jn 3:16");
+    expect(frameAt(presentation(slides), 0)?.caption).toBe("Jn 3:16–17");
     expect(frameAt(presentation(slides), 1)?.caption).toBeNull();
+    // The next part of the passage has a reference of its own.
+    expect(frameAt(presentation(slides), 2)?.caption).toBe("Jn 4:1");
   });
 
   it("returns null past the end", () => {

@@ -429,10 +429,11 @@ impl Presentation {
             apply_style(&mut theme, style);
         }
 
-        // The reference can be shown on the first slide of a passage only
-        // (in a sermon, a passage starts a section).
+        // The reference can be shown on the first slide it is for only (in
+        // a sermon, a passage starts a section).
+        let previous = index.checked_sub(1).and_then(|i| self.slides.get(i));
         let caption = if slide.scripture.is_some()
-            && index > 0
+            && previous.is_some_and(|previous| previous.caption == slide.caption)
             && !slide.starts_section
             && !theme.scripture.reference_on_every_slide
         {
@@ -692,12 +693,16 @@ mod tests {
             ..Slide::text("")
         };
         let mut presentation = Presentation::from_text("x", "a", theme);
-        presentation.slides = vec![scripture("John 3:16"), scripture("John 3:17")];
+        presentation.slides = vec![
+            scripture("John 3:16–17"),
+            scripture("John 3:16–17"),
+            scripture("John 4:1"),
+        ];
 
-        assert_eq!(
-            presentation.frame(0).unwrap().caption.as_deref(),
-            Some("John 3:16")
-        );
-        assert_eq!(presentation.frame(1).unwrap().caption, None);
+        let caption = |index| presentation.frame(index).unwrap().caption;
+        assert_eq!(caption(0).as_deref(), Some("John 3:16–17"));
+        assert_eq!(caption(1), None);
+        // The next part of the passage has a reference of its own.
+        assert_eq!(caption(2).as_deref(), Some("John 4:1"));
     }
 }

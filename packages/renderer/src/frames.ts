@@ -24,10 +24,13 @@ export function frameAt(presentation: Presentation, index: number): RenderFrame 
     },
   };
 
-  // The reference can be shown on the first slide of a passage only (in a
+  // The reference can be shown on the first slide it is for only (in a
   // sermon, a passage starts a section).
   const firstOnly =
-    slide.scripture && index > 0 && !slide.startsSection && !theme.scripture.referenceOnEverySlide;
+    slide.scripture &&
+    presentation.slides[index - 1]?.caption === slide.caption &&
+    !slide.startsSection &&
+    !theme.scripture.referenceOnEverySlide;
 
   return {
     text: slide.text,

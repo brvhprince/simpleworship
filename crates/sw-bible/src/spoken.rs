@@ -155,11 +155,13 @@ fn passage(
             .map(|&(start, end)| VerseRange {
                 start: point(Some(start)),
                 end: point(Some(end)),
+                book: None,
             })
             .collect(),
         None => vec![VerseRange {
             start: point(None),
             end: point(None),
+            book: None,
         }],
     };
     let last = Last {

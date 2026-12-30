@@ -18,6 +18,7 @@
 //! | `gen 1:1-2:3`      | across a chapter boundary     |
 //! | `rom 8:28, 31-39`  | several ranges in one chapter |
 //! | `isa 53; 55:1`     | `;` starts a new chapter      |
+//! | `jn 8:11, isa 2:6` | passages in several books     |
 //! | `john 3:`          | John 3 (still typing)         |
 //!
 //! A book name may be partial (`"joh"`). When it could be several books,
@@ -44,7 +45,7 @@ pub struct VersePoint {
     pub verse: Option<u16>,
 }
 
-/// A continuous run of verses, from `start` to `end` inclusive.
+/// A continuous run of verses in one book, from `start` to `end` inclusive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "bible.ts")]
@@ -53,17 +54,31 @@ pub struct VerseRange {
     pub start: VersePoint,
     /// The last verse (or chapter).
     pub end: VersePoint,
+    /// The book, when it is not the passage's own ([`Passage::book`]), as
+    /// for Isaiah in "John 8:11, Isaiah 2:6". Left out when it is, so a
+    /// passage in one book is saved the way it always was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub book: Option<BookId>,
 }
 
-/// A passage in one book: one or more verse ranges, e.g. Romans 8:28, 31–39.
+/// A passage: one or more verse ranges, e.g. Romans 8:28, 31–39. They are
+/// usually all in one book, but a range can name another.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "bible.ts")]
 pub struct Passage {
-    /// The book.
+    /// The (first) book.
     pub book: BookId,
     /// The ranges, in the order they were typed.
     pub ranges: Vec<VerseRange>,
+}
+
+impl Passage {
+    /// The book one of this passage's ranges is in.
+    pub fn book_of(&self, range: &VerseRange) -> BookId {
+        range.book.unwrap_or(self.book)
+    }
 }
 
 /// The result of parsing: the passage, plus other books a partial name
@@ -73,7 +88,8 @@ pub struct ParsedReference {
     /// The passage.
     pub passage: Passage,
     /// Other books the typed name could also mean, e.g. for `"ju"`
-    /// (parsed as Judges) this contains Jude.
+    /// (parsed as Judges) this contains Jude. With several books typed,
+    /// this is about the last: the one still being typed.
     pub alternatives: Vec<BookId>,
 }
 
@@ -104,14 +120,52 @@ pub fn parse(input: &str) -> Result<ParsedReference, ReferenceError> {
         return Err(ReferenceError::Empty);
     }
 
-    let (book_part, numbers_part) = split_book(input);
-    let (book, alternatives) = find_book(book_part)?;
-    let ranges = parse_ranges(numbers_part)?;
+    let mut sections = split_sections(input).into_iter();
+    let (mut passage, mut alternatives) = parse_section(sections.next().unwrap_or(input))?;
+    for section in sections {
+        let (next, others) = parse_section(section)?;
+        let book = (next.book != passage.book).then_some(next.book);
+        let ranges = next.ranges.into_iter();
+        passage
+            .ranges
+            .extend(ranges.map(|range| VerseRange { book, ..range }));
+        alternatives = others;
+    }
 
     Ok(ParsedReference {
-        passage: Passage { book, ranges },
+        passage,
         alternatives,
     })
+}
+
+/// Parses a book name and the chapters and verses after it.
+fn parse_section(section: &str) -> Result<(Passage, Vec<BookId>), ReferenceError> {
+    let (book_part, numbers_part) = split_book(section);
+    let (book, alternatives) = find_book(book_part)?;
+    let ranges = parse_ranges(numbers_part)?;
+    Ok((Passage { book, ranges }, alternatives))
+}
+
+/// Splits `"john 8:11, 15; isa 2:6"` into `["john 8:11, 15", " isa 2:6"]`: a
+/// new section starts where a book is named after a `,` or `;`.
+///
+/// Only once the book before it has its numbers, so words to search for
+/// ("mark, luke") are not taken for a list of books.
+fn split_sections(input: &str) -> Vec<&str> {
+    let separators = [',', ';'];
+    let mut sections = Vec::new();
+    let mut start = 0;
+    for (index, separator) in input.match_indices(separators) {
+        let after = index + separator.len();
+        let next = input[after..].split(separators).next().unwrap_or("");
+        let (_, numbers) = split_book(&input[start..index]);
+        if !numbers.is_empty() && next.contains(char::is_alphabetic) {
+            sections.push(&input[start..index]);
+            start = after;
+        }
+    }
+    sections.push(&input[start..]);
+    sections
 }
 
 /// Splits `"1 cor 13:4"` into `("1 cor", "13:4")`: the book name ends at the
@@ -168,6 +222,7 @@ fn parse_ranges(text: &str) -> Result<Vec<VerseRange>, ReferenceError> {
         return Ok(vec![VerseRange {
             start: chapter,
             end: chapter,
+            book: None,
         }]);
     }
     Ok(ranges)
@@ -285,7 +340,11 @@ impl RangeParser<'_> {
         {
             return Err(ReferenceError::Backwards);
         }
-        Ok(Some(VerseRange { start, end }))
+        Ok(Some(VerseRange {
+            start,
+            end,
+            book: None,
+        }))
     }
 
     /// `NUMBER` or `NUMBER:NUMBER`. A lone number is a verse in
@@ -345,34 +404,46 @@ fn unexpected(token: Token) -> ReferenceError {
 
 impl fmt::Display for Passage {
     /// Formats the passage the way it is printed in books:
-    /// "John 3:16–18", "Romans 8:28, 31–39", "Psalm 23".
+    /// "John 3:16–18", "Romans 8:28, 31–39", "Psalm 23",
+    /// "John 8:11; Isaiah 2:6".
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut name = self.book.name();
-        // "Psalm 23", but "Psalms 1–3".
-        let single_chapter =
-            self.ranges.len() == 1 && self.ranges[0].start.chapter == self.ranges[0].end.chapter;
-        if name == "Psalms" && single_chapter {
-            name = "Psalm".to_owned();
-        }
-        write!(f, "{name} ")?;
-
-        let mut previous_chapter: Option<u16> = None;
-        for (index, range) in self.ranges.iter().enumerate() {
-            // Within the same chapter, later ranges leave out the chapter.
-            let same_chapter =
-                previous_chapter == Some(range.start.chapter) && range.start.verse.is_some();
+        let same_book = |a: &VerseRange, b: &VerseRange| self.book_of(a) == self.book_of(b);
+        for (index, ranges) in self.ranges.chunk_by(same_book).enumerate() {
             if index > 0 {
-                f.write_str(if same_chapter { ", " } else { "; " })?;
+                f.write_str("; ")?;
             }
-            write_range(f, range, same_chapter)?;
-            previous_chapter = Some(range.end.chapter);
+            write_book(f, self.book_of(&ranges[0]), ranges)?;
         }
         Ok(())
     }
 }
 
+/// Writes a book's name and its ranges: "Romans 8:28, 31–39".
+fn write_book(f: &mut fmt::Formatter<'_>, book: BookId, ranges: &[VerseRange]) -> fmt::Result {
+    let mut name = book.name();
+    // "Psalm 23", but "Psalms 1–3".
+    let single_chapter = ranges.len() == 1 && ranges[0].start.chapter == ranges[0].end.chapter;
+    if name == "Psalms" && single_chapter {
+        name = "Psalm".to_owned();
+    }
+    write!(f, "{name} ")?;
+
+    let mut previous_chapter: Option<u16> = None;
+    for (index, range) in ranges.iter().enumerate() {
+        // Within the same chapter, later ranges leave out the chapter.
+        let same_chapter =
+            previous_chapter == Some(range.start.chapter) && range.start.verse.is_some();
+        if index > 0 {
+            f.write_str(if same_chapter { ", " } else { "; " })?;
+        }
+        write_range(f, range, same_chapter)?;
+        previous_chapter = Some(range.end.chapter);
+    }
+    Ok(())
+}
+
 fn write_range(f: &mut fmt::Formatter<'_>, range: &VerseRange, omit_chapter: bool) -> fmt::Result {
-    let VerseRange { start, end } = range;
+    let VerseRange { start, end, .. } = range;
 
     match start.verse {
         Some(verse) if omit_chapter => write!(f, "{verse}")?,
@@ -423,6 +494,47 @@ mod tests {
         for (input, expected) in cases {
             assert_eq!(canonical(input), expected, "input {input:?}");
         }
+    }
+
+    #[test]
+    fn several_books_can_be_typed_at_once() {
+        let cases = [
+            (
+                "John 8:15-22,11-13,9:2, Isaiah 2:6",
+                "John 8:15–22, 11–13; 9:2; Isaiah 2:6",
+            ),
+            ("jn 3:16; 1 jn 4:8, 10", "John 3:16; 1 John 4:8, 10"),
+            ("ps 23, ps 24:1, gen 1", "Psalms 23; 24:1; Genesis 1"),
+            ("jn 8:11-13, jn 8:14-22", "John 8:11–13, 14–22"),
+            // Back to the first book after another.
+            (
+                "jn 8:11, isa 2:6, jn 9:2",
+                "John 8:11; Isaiah 2:6; John 9:2",
+            ),
+            // Still typing the second book, or the comma before it.
+            ("jn 8:11, isa", "John 8:11; Isaiah 1"),
+            ("jn 8:11, isa 2:6,", "John 8:11; Isaiah 2:6"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(canonical(input), expected, "input {input:?}");
+        }
+
+        // Only a range in another book carries its book.
+        let books = |input: &str| -> Vec<_> {
+            let ranges = parse(input).unwrap().passage.ranges;
+            ranges.iter().map(|range| range.book).collect()
+        };
+        assert_eq!(
+            books("jn 8:11, isa 2:6, jn 9:2"),
+            [None, Some(BookId(23)), None]
+        );
+
+        assert_eq!(
+            parse("jn 8:11, hezekiah 2"),
+            Err(ReferenceError::UnknownBook("hezekiah".into()))
+        );
+        // Words to search for, not two books.
+        assert!(parse("mark, luke").is_err());
     }
 
     #[test]

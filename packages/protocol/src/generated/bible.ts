@@ -6,11 +6,12 @@
 export type BookId = number;
 
 /**
- * A passage in one book: one or more verse ranges, e.g. Romans 8:28, 31–39.
+ * A passage: one or more verse ranges, e.g. Romans 8:28, 31–39. They are
+ * usually all in one book, but a range can name another.
  */
 export type Passage = {
   /**
-   * The book.
+   * The (first) book.
    */
   book: BookId;
   /**
@@ -35,7 +36,7 @@ export type VersePoint = {
 };
 
 /**
- * A continuous run of verses, from `start` to `end` inclusive.
+ * A continuous run of verses in one book, from `start` to `end` inclusive.
  */
 export type VerseRange = {
   /**
@@ -46,4 +47,10 @@ export type VerseRange = {
    * The last verse (or chapter).
    */
   end: VersePoint;
+  /**
+   * The book, when it is not the passage's own ([`Passage::book`]), as
+   * for Isaiah in "John 8:11, Isaiah 2:6". Left out when it is, so a
+   * passage in one book is saved the way it always was.
+   */
+  book?: BookId;
 };

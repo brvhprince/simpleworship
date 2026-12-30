@@ -3,7 +3,9 @@
 //! A passage can be shown in one translation, or in two side by side. The
 //! verses are split into slides by these rules:
 //!
-//! 1. A slide never mixes chapters.
+//! 1. A slide never mixes chapters, nor the parts of a passage typed as
+//!    several ("John 8:11-13, 15-22"): each slide's caption is the
+//!    reference of the part it belongs to (see [`Segment`]).
 //! 2. A slide holds at most [`ScriptureOptions::max_verses`] verses.
 //! 3. With the theme's [`auto_flow`](crate::theme::ScriptureStyle::auto_flow)
 //!    (EasyWorship's "Automatically flow scripture on multiple slides"), a
@@ -20,6 +22,7 @@
 //! A verse that one translation lacks shows as blank in that column.
 
 use std::collections::{BTreeSet, HashMap};
+use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 use sw_bible::{BookId, Passage, VersePoint, VerseRange};
@@ -277,6 +280,74 @@ pub fn chars_per_column(theme: &Theme, min_font_size: f32, columns: usize) -> us
     (per_line * lines * WRAP_LOSS) as usize
 }
 
+/// Where a verse is: its book, chapter and number. In Bible order.
+type VerseKey = (BookId, u16, u16);
+
+/// One continuous part of a passage: "John 8:11–13, 15–22; 9:2" has three.
+struct Segment {
+    /// Its own reference, e.g. "John 8:15–22".
+    reference: String,
+    /// The verses in it, in order.
+    keys: Vec<VerseKey>,
+}
+
+/// Divides a passage into its [`Segment`]s, given the verses found.
+///
+/// They are in the order typed, which is the order they are preached in:
+/// "John 8:15-22, 11-13" starts at verse 15. A part that carries on from the
+/// one before it ("8:11-13, 14-22"), or repeats some of it, joins it.
+fn segments(passage: &Passage, found: &BTreeSet<VerseKey>) -> Vec<Segment> {
+    join_ranges(passage)
+        .into_iter()
+        .filter_map(|span| {
+            let keys: Vec<VerseKey> = found.range(span).copied().collect();
+            Some(Segment {
+                reference: reference(*keys.first()?, *keys.last()?),
+                keys,
+            })
+        })
+        .collect()
+}
+
+/// The verses each of a passage's ranges covers, in the order typed, with a
+/// range that starts inside or just after the one before it joined to it.
+fn join_ranges(passage: &Passage) -> Vec<RangeInclusive<VerseKey>> {
+    let mut joined: Vec<(VerseKey, VerseKey)> = Vec::new();
+    for range in &passage.ranges {
+        let VerseRange { start, end, .. } = range;
+        let book = passage.book_of(range);
+        let start = (book, start.chapter, start.verse.unwrap_or(0));
+        let end = (book, end.chapter, end.verse.unwrap_or(u16::MAX));
+        match joined.last_mut() {
+            Some((first, last))
+                if *first <= start && start <= (last.0, last.1, last.2.saturating_add(1)) =>
+            {
+                *last = end.max(*last);
+            }
+            _ => joined.push((start, end)),
+        }
+    }
+    joined.into_iter().map(|(start, end)| start..=end).collect()
+}
+
+/// The reference of the verses from `first` to `last`: "John 8:15–22".
+fn reference(first: VerseKey, last: VerseKey) -> String {
+    let point = |(_, chapter, verse): VerseKey| VersePoint {
+        chapter,
+        verse: Some(verse),
+    };
+    let range = VerseRange {
+        start: point(first),
+        end: point(last),
+        book: None,
+    };
+    Passage {
+        book: first.0,
+        ranges: vec![range],
+    }
+    .to_string()
+}
+
 /// [`slides`] with an explicit number of characters per column.
 fn slides_with_budget(
     passage: &Passage,
@@ -286,23 +357,20 @@ fn slides_with_budget(
 ) -> Vec<Slide> {
     let max_verses = (options.max_verses as usize).max(1);
 
-    // Each translation's text by (chapter, verse), and every verse any of
-    // them has, in order.
-    let texts: Vec<HashMap<(u16, u16), &str>> = translations
+    // Each translation's text by verse, and every verse any of them has.
+    let texts: Vec<HashMap<VerseKey, &str>> = translations
         .iter()
         .map(|t| {
             t.verses
                 .iter()
-                .map(|v| ((v.chapter, v.verse), v.text.as_str()))
+                .map(|v| ((v.book, v.chapter, v.verse), v.text.as_str()))
                 .collect()
         })
         .collect();
-    let keys: BTreeSet<(u16, u16)> = texts.iter().flat_map(|map| map.keys().copied()).collect();
-    let all_keys: Vec<(u16, u16)> = keys.iter().copied().collect();
-    let caption_passage = passage_from_keys(passage.book, &all_keys);
+    let found: BTreeSet<VerseKey> = texts.iter().flat_map(|map| map.keys().copied()).collect();
 
     // The longest translation's length decides how much fits.
-    let length = |key: &(u16, u16)| {
+    let length = |key: &VerseKey| {
         texts
             .iter()
             .map(|map| map.get(key).map_or(0, |text| text.chars().count()))
@@ -311,35 +379,38 @@ fn slides_with_budget(
     };
 
     let mut slides = Vec::new();
-    let mut chunk: Vec<(u16, u16)> = Vec::new();
-    let mut chunk_length: usize = 0;
-    let mut flush = |chunk: &mut Vec<(u16, u16)>, chunk_length: &mut usize| {
-        if !chunk.is_empty() {
-            slides.extend(build_slides(
-                &caption_passage,
-                chunk,
-                translations,
-                &texts,
-                per_column_budget,
-                options,
-            ));
-            chunk.clear();
-            *chunk_length = 0;
-        }
-    };
+    for Segment { reference, keys } in segments(passage, &found) {
+        let caption = format!("{reference} ({})", abbreviations(translations));
+        let mut flush = |chunk: &mut Vec<VerseKey>| {
+            if !chunk.is_empty() {
+                slides.extend(build_slides(
+                    &caption,
+                    chunk,
+                    translations,
+                    &texts,
+                    per_column_budget,
+                    options,
+                ));
+                chunk.clear();
+            }
+        };
 
-    for key in keys {
-        let verse_length = length(&key);
-        let new_chapter = chunk.last().is_some_and(|last| last.0 != key.0);
-        let full = chunk.len() >= max_verses
-            || chunk_length.saturating_add(verse_length) > per_column_budget;
-        if new_chapter || (!chunk.is_empty() && full) {
-            flush(&mut chunk, &mut chunk_length);
+        let mut chunk: Vec<VerseKey> = Vec::new();
+        let mut chunk_length: usize = 0;
+        for key in keys {
+            let verse_length = length(&key);
+            let new_chapter = chunk.last().is_some_and(|last| last.1 != key.1);
+            let full = chunk.len() >= max_verses
+                || chunk_length.saturating_add(verse_length) > per_column_budget;
+            if new_chapter || full {
+                flush(&mut chunk);
+                chunk_length = 0;
+            }
+            chunk.push(key);
+            chunk_length += verse_length;
         }
-        chunk.push(key);
-        chunk_length += verse_length;
+        flush(&mut chunk);
     }
-    flush(&mut chunk, &mut chunk_length);
     slides
 }
 
@@ -347,15 +418,13 @@ fn slides_with_budget(
 /// except when auto-flow splits a long verse. A `budget` of `usize::MAX`
 /// means no auto-flow.
 fn build_slides(
-    passage: &Passage,
-    chunk: &[(u16, u16)],
+    caption: &str,
+    chunk: &[VerseKey],
     translations: &[TranslationText],
-    texts: &[HashMap<(u16, u16), &str>],
+    texts: &[HashMap<VerseKey, &str>],
     budget: usize,
     options: ScriptureOptions,
 ) -> Vec<Slide> {
-    let caption = format!("{} ({})", passage, abbreviations(translations));
-
     let splittable = budget != usize::MAX && chunk.len() == 1;
     if splittable {
         let key = chunk[0];
@@ -386,7 +455,7 @@ fn build_slides(
                             let part_text =
                                 all_parts[t_idx].get(part_idx).cloned().unwrap_or_default();
                             let line = VerseLine {
-                                number: key.1,
+                                number: key.2,
                                 text: part_text,
                                 continued: part_idx > 0,
                             };
@@ -396,7 +465,7 @@ fn build_slides(
                             }
                         })
                         .collect();
-                    scripture_slide(columns, caption.clone(), options)
+                    scripture_slide(columns, caption.to_owned(), options)
                 })
                 .collect();
         }
@@ -410,14 +479,14 @@ fn build_slides(
             verses: chunk
                 .iter()
                 .map(|key| VerseLine {
-                    number: key.1,
+                    number: key.2,
                     text: map.get(key).copied().unwrap_or("").to_owned(),
                     continued: false,
                 })
                 .collect(),
         })
         .collect();
-    vec![scripture_slide(columns, caption, options)]
+    vec![scripture_slide(columns, caption.to_owned(), options)]
 }
 
 /// Splits `text` into at most `parts` pieces, at punctuation where it can
@@ -473,48 +542,6 @@ fn plain_text(verses: &[VerseLine], numbers: bool) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-/// The passage covered by a list of verses, preserving ranges across chapters.
-fn passage_from_keys(book: BookId, keys: &[(u16, u16)]) -> Passage {
-    if keys.is_empty() {
-        return Passage {
-            book,
-            ranges: Vec::new(),
-        };
-    }
-    let mut ranges = Vec::new();
-    let mut current_range: Option<VerseRange> = None;
-
-    for &(chapter, verse) in keys {
-        match current_range.as_mut() {
-            Some(range)
-                if range.end.chapter == chapter
-                    && range.end.verse.is_some_and(|v| verse == v + 1) =>
-            {
-                range.end.verse = Some(verse);
-            }
-            _ => {
-                if let Some(r) = current_range.take() {
-                    ranges.push(r);
-                }
-                current_range = Some(VerseRange {
-                    start: VersePoint {
-                        chapter,
-                        verse: Some(verse),
-                    },
-                    end: VersePoint {
-                        chapter,
-                        verse: Some(verse),
-                    },
-                });
-            }
-        }
-    }
-    if let Some(r) = current_range {
-        ranges.push(r);
-    }
-    Passage { book, ranges }
 }
 
 /// Splits a verse that is longer than `budget` characters into parts of
@@ -627,16 +654,98 @@ mod tests {
         let kjv = translation("KJV", &[(3, 36, "a"), (4, 1, "b")]);
         let p = sw_bible::reference::parse("jn 3:36; 4:1").unwrap().passage;
         let slides = slides(&p, &[kjv], ScriptureOptions::default(), &theme());
+        assert_eq!(captions(&slides), ["John 3:36 (KJV)", "John 4:1 (KJV)"]);
+
+        // Typed as one range, it keeps one reference.
+        let kjv = translation("KJV", &[(3, 36, "a"), (4, 1, "b")]);
+        let p = sw_bible::reference::parse("jn 3:36-4:1").unwrap().passage;
+        let slides = super::slides(&p, &[kjv], ScriptureOptions::default(), &theme());
         assert_eq!(
             captions(&slides),
-            ["John 3:36; 4:1 (KJV)", "John 3:36; 4:1 (KJV)"]
+            ["John 3:36–4:1 (KJV)", "John 3:36–4:1 (KJV)"]
         );
+    }
+
+    /// The captions and first verse numbers of the slides for a reference
+    /// typed as `input`, one verse to a slide.
+    fn shown(input: &str, verses: &[(u16, u16, &str)], other: &[Verse]) -> Vec<(String, u16)> {
+        let mut kjv = translation("KJV", verses);
+        kjv.verses.extend_from_slice(other);
+        let options = ScriptureOptions {
+            max_verses: 1,
+            ..ScriptureOptions::default()
+        };
+        let passage = sw_bible::reference::parse(input).unwrap().passage;
+        slides(&passage, &[kjv], options, &theme())
+            .iter()
+            .map(|slide| {
+                let verse = &slide.scripture.as_ref().unwrap().columns[0].verses[0];
+                (slide.caption.clone().unwrap(), verse.number)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn each_part_of_a_passage_shows_its_own_reference() {
+        let john = [
+            (8, 11, "a"),
+            (8, 12, "b"),
+            (8, 15, "c"),
+            (8, 16, "d"),
+            (9, 2, "e"),
+        ];
+        let isaiah = Verse {
+            book: BookId(23),
+            chapter: 2,
+            verse: 6,
+            text: "f".into(),
+        };
+        assert_eq!(
+            shown("jn 8:15-16, 11-12, 9:2, isa 2:6", &john, &[isaiah]),
+            [
+                // In the order typed, not the order in the Bible.
+                ("John 8:15–16 (KJV)".to_owned(), 15),
+                ("John 8:15–16 (KJV)".to_owned(), 16),
+                ("John 8:11–12 (KJV)".to_owned(), 11),
+                ("John 8:11–12 (KJV)".to_owned(), 12),
+                ("John 9:2 (KJV)".to_owned(), 2),
+                ("Isaiah 2:6 (KJV)".to_owned(), 6),
+            ]
+        );
+    }
+
+    #[test]
+    fn parts_that_follow_on_become_one() {
+        let john = [(8, 11, "a"), (8, 12, "b"), (8, 13, "c")];
+        for input in ["jn 8:11-12, 13", "jn 8:11-12, jn 8:13", "jn 8:11-13, 12"] {
+            let captions: Vec<_> = shown(input, &john, &[]).into_iter().map(|s| s.0).collect();
+            assert_eq!(captions, ["John 8:11–13 (KJV)"; 3], "input {input:?}");
+        }
+    }
+
+    #[test]
+    fn parts_are_not_mixed_on_a_slide() {
+        let kjv = translation("KJV", &[(3, 16, "a"), (3, 18, "b")]);
+        let p = sw_bible::reference::parse("jn 3:16, 18").unwrap().passage;
+        let slides = slides(&p, &[kjv], ScriptureOptions::default(), &theme());
+        assert_eq!(captions(&slides), ["John 3:16 (KJV)", "John 3:18 (KJV)"]);
+    }
+
+    #[test]
+    fn a_verse_the_bible_lacks_does_not_break_the_reference() {
+        // Some translations leave out Acts 8:37, for one.
+        let john = [(8, 36, "a"), (8, 38, "b")];
+        let captions: Vec<_> = shown("jn 8:36-38", &john, &[])
+            .into_iter()
+            .map(|s| s.0)
+            .collect();
+        assert_eq!(captions, ["John 8:36–38 (KJV)"; 2]);
     }
 
     #[test]
     fn passage_range_is_preserved_on_all_slide_captions() {
         let esther = sw_bible::reference::parse("esther 8:7-10").unwrap().passage;
-        let kjv = translation(
+        let mut kjv = translation(
             "KJV",
             &[
                 (8, 7, "verse 7"),
@@ -645,6 +754,9 @@ mod tests {
                 (8, 10, "verse 10"),
             ],
         );
+        for verse in &mut kjv.verses {
+            verse.book = esther.book;
+        }
         let slides = slides(
             &esther,
             &[kjv],
@@ -809,6 +921,14 @@ mod tests {
             slides(&passage(), &[kjv], ScriptureOptions::default(), &theme).len(),
             1
         );
+    }
+
+    #[test]
+    fn a_passage_in_one_book_is_saved_as_before() {
+        let passage = sw_bible::reference::parse("jn 3:16").unwrap().passage;
+        let saved = r#"{"book":43,"ranges":[{"start":{"chapter":3,"verse":16},"end":{"chapter":3,"verse":16}}]}"#;
+        assert_eq!(serde_json::to_string(&passage).unwrap(), saved);
+        assert_eq!(serde_json::from_str::<Passage>(saved).unwrap(), passage);
     }
 
     #[test]
