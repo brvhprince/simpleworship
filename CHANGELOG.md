@@ -6,8 +6,8 @@ update.
 
 ## 0.10.0 (31 December 2026)
 
-Scripture shown in the order you type it, video and sound on Linux, and
-quicker ways to go live and to delete.
+Scripture shown in the order you type it, quicker ways to go live and to
+delete, and a fix for video and sound on Linux.
 
 **Please note:** a passage with verses from two or more books needs
 SimpleWorship 0.10.0 or later. An older version opens the schedule, but
@@ -28,10 +28,12 @@ puts the first book's name on all of the verses and can leave some out.
 - **The Delete key** (or Backspace) deletes what is selected in Songs,
   Media, Presentations and Themes. It asks first, as the Delete button does.
 - **Linux:**
-  - Imported videos and sound files now play. The AppImage brings what it
-    needs; the .deb and .rpm install it from your distribution.
-  - If SimpleWorship cannot open its library when it starts, it says why
-    instead of hanging.
+  - Imported videos and sound files should now play. The AppImage brings
+    what it needs; the .deb and .rpm install it from your distribution. We
+    have not been able to try this on a Linux computer ourselves, so please
+    tell us how it goes at github.com/brvhprince/simpleworship/issues.
+  - If SimpleWorship cannot open its library when it starts, it should now
+    say why instead of hanging.
 
 ## 0.9.0 (14 November 2026)
 
