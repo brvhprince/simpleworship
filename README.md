@@ -85,7 +85,7 @@
       <br>
       <sub>John 3:16–18 in the KJV and the Asante Twi Bible, side by side.</sub>
       <h3>Scripture as fast as it is said</h3>
-      Type a reference the way you would say it (<code>jn 3:16-18</code>, <code>1 cor 13</code>, <code>ps 23</code>), or several at once (<code>jn 8:11-13, 9:2, isa 2:6</code>), or pick book, chapter and verses. Show two translations side by side. Long passages flow onto the next slide before the words get too small to read, at a minimum size you choose.
+      Type a reference the way you would say it (<code>jn 3:16-18</code>, <code>1 cor 13</code>, <code>ps 23</code>), with a space instead of the colon if you like (<code>jn 3 16</code>), or several at once (<code>jn 8:11-13, 9:2, isa 2:6</code>), or pick book, chapter and verses. Show two translations side by side. Long passages flow onto the next slide before the words get too small to read, at a minimum size you choose.
     </td>
     <td width="50%" valign="top">
       <img src="docs/images/listen.jpg" alt="Listen at work: John 5:14, John 5, Isaiah 60:22 and Isaiah 60:21 heard during the sermon, listed at the top of the Scripture tab, with Isaiah 60:22 in preview and John 5:14 live" width="100%">

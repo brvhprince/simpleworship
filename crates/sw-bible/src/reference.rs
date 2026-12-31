@@ -13,6 +13,8 @@
 //! | ------------------ | ----------------------------- |
 //! | `jn 3:16`          | John 3:16                     |
 //! | `John 3.16-18`     | John 3:16–18                  |
+//! | `jn 3 16`          | John 3:16                     |
+//! | `jn 3 16 18`       | John 3:16–18                  |
 //! | `1co13:4-7`        | 1 Corinthians 13:4–7          |
 //! | `ps 23`            | the whole of Psalm 23         |
 //! | `gen 1:1-2:3`      | across a chapter boundary     |
@@ -281,9 +283,12 @@ fn tokenize(text: &str) -> Result<Vec<Token>, ReferenceError> {
 ///
 /// ```text
 /// ranges  := group ((',' | ';') group)*
-/// group   := point ('-' point)?
-/// point   := NUMBER (':' NUMBER)?
+/// group   := point ('-' point | NUMBER)?
+/// point   := NUMBER (':'? NUMBER)?
 /// ```
+///
+/// Numbers with only a space between them read as if marked, in the order
+/// they are said: chapter, verse, last verse ("3 16 18" is 3:16-18).
 ///
 /// What a lone number means depends on context: after `,` it is another
 /// verse in the current chapter; after `;` (or at the start) a chapter.
@@ -334,6 +339,10 @@ impl RangeParser<'_> {
             if let Some(point) = self.point(context)? {
                 end = point;
             }
+        } else if let (Some(_), Some(Token::Number(last))) = (start.verse, self.peek()) {
+            // "3 16 18": the last verse, after a space.
+            self.position += 1;
+            end.verse = Some(last);
         }
 
         if (end.chapter, end.verse.unwrap_or(u16::MAX)) < (start.chapter, start.verse.unwrap_or(0))
@@ -347,7 +356,7 @@ impl RangeParser<'_> {
         }))
     }
 
-    /// `NUMBER` or `NUMBER:NUMBER`. A lone number is a verse in
+    /// `NUMBER`, `NUMBER:NUMBER` or `NUMBER NUMBER`. A lone number is a verse in
     /// `verse_context` if there is one, otherwise a chapter.
     fn point(&mut self, verse_context: Option<u16>) -> Result<Option<VersePoint>, ReferenceError> {
         let Some(Token::Number(first)) = self.peek() else {
@@ -371,6 +380,14 @@ impl RangeParser<'_> {
             return Ok(Some(VersePoint {
                 chapter: first,
                 verse,
+            }));
+        }
+        // "3 16": a space instead of the colon.
+        if let Some(Token::Number(verse)) = self.peek() {
+            self.position += 1;
+            return Ok(Some(VersePoint {
+                chapter: first,
+                verse: Some(verse),
             }));
         }
 
@@ -494,6 +511,34 @@ mod tests {
         for (input, expected) in cases {
             assert_eq!(canonical(input), expected, "input {input:?}");
         }
+    }
+
+    #[test]
+    fn a_space_can_stand_for_the_colon_and_the_dash() {
+        let cases = [
+            ("john 3 16", "John 3:16"),
+            ("john 3 16-18", "John 3:16–18"),
+            ("john 3 16 18", "John 3:16–18"),
+            ("john 3:16 18", "John 3:16–18"),
+            ("1 john 4 8", "1 John 4:8"),
+            ("1co13 4 7", "1 Corinthians 13:4–7"),
+            ("gen 1 1-2 3", "Genesis 1:1–2:3"),
+            ("john 8 15 22, 11 13, 9 2", "John 8:15–22; 11:13; 9:2"),
+            ("john 8 15-22, 11-13; 9 2", "John 8:15–22, 11–13; 9:2"),
+            ("jn 8 11, isa 2 6", "John 8:11; Isaiah 2:6"),
+            // Still typing: the chapter, then a space before the verse.
+            ("john 3 ", "John 3"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(canonical(input), expected, "input {input:?}");
+        }
+
+        assert_eq!(parse("john 3 18 16"), Err(ReferenceError::Backwards));
+        // A fourth number means nothing.
+        assert_eq!(
+            parse("john 3 16 18 20"),
+            Err(ReferenceError::Unexpected("20".into()))
+        );
     }
 
     #[test]
