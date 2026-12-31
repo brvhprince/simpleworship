@@ -2,9 +2,9 @@
   @component
   The Scripture tab: find a passage and show it.
 
-  - Type a reference ("jn 3:16-18") and press Enter to preview it; press
-    Enter again to send it live. Or type words ("love is patient") to
-    search the Bible.
+  - Type a reference ("jn 3:16-18", or "jn 3 16-18") and press Enter to
+    preview it; press Enter again to send it live. Or type words ("love is
+    patient") to search the Bible.
   - Several passages can be typed at once ("jn 8:11-13, 9:2, isa 2:6").
   - Or pick a book, a chapter and verses. Click a verse to show it in the
     preview; shift-click another to show everything in between;
