@@ -4,6 +4,35 @@ What changed in each release of SimpleWorship. The newest release is at
 the top. Each release's notes are also shown in the app when it offers the
 update.
 
+## 0.10.0 (31 December 2026)
+
+Scripture shown in the order you type it, video and sound on Linux, and
+quicker ways to go live and to delete.
+
+**Please note:** a passage with verses from two or more books needs
+SimpleWorship 0.10.0 or later. An older version opens the schedule, but
+puts the first book's name on all of the verses and can leave some out.
+
+- **Scripture follows the order you type:** `John 8:15-22, 11-13, 9:2` shows
+  John 8:15–22 first, then John 8:11–13, then John 9:2. Each part has its
+  own slides and its own reference, instead of the whole list on every slide.
+  - A part that carries on from the one before still joins it:
+    `John 8:11-13, 8:14-22` is shown as John 8:11–22.
+  - Schedules you already have follow the new order too.
+- **Several books at once:** type `John 8:15-22, 9:2, Isaiah 2:6` in the
+  Scripture tab to get them all as one item.
+- **The verse list follows what you type:** it scrolls to the first verse of
+  the passage, so you can read it before you show it.
+- **Double-click the big preview slide** to send it live, as you already
+  could with the small ones.
+- **The Delete key** (or Backspace) deletes what is selected in Songs,
+  Media, Presentations and Themes. It asks first, as the Delete button does.
+- **Linux:**
+  - Imported videos and sound files now play. The AppImage brings what it
+    needs; the .deb and .rpm install it from your distribution.
+  - If SimpleWorship cannot open its library when it starts, it says why
+    instead of hanging.
+
 ## 0.9.0 (14 November 2026)
 
 Lower thirds from a phone and in your own design, song words that animate
