@@ -32,6 +32,7 @@
   import { ndi } from "../lib/ndi.svelte.ts";
   import { outputs } from "../lib/outputs.svelte.ts";
   import { packs } from "../lib/packs.svelte.ts";
+  import { paneSizes } from "../lib/pane-sizes.svelte.ts";
   import { panels } from "../lib/panels.svelte.ts";
   import { remote } from "../lib/remote.svelte.ts";
   import { scheduleFile } from "../lib/schedule-file.svelte.ts";
@@ -52,6 +53,7 @@
   import MirrorView from "./MirrorView.svelte";
   import PackExportDialog from "./PackExportDialog.svelte";
   import PairRequestDialog from "./PairRequestDialog.svelte";
+  import PaneDivider from "./PaneDivider.svelte";
   import PromptHost from "./PromptHost.svelte";
   import SchedulePanel from "./SchedulePanel.svelte";
   import SettingsDialog from "./SettingsDialog.svelte";
@@ -201,7 +203,7 @@
 {#if link.mirror}
   <MirrorView />
 {:else}
-  <div class="operator">
+  <div class="operator" style={paneSizes.style}>
     <Toolbar />
 
     <SchedulePanel />
@@ -244,6 +246,10 @@
     </SlidePane>
 
     <Library />
+
+    <PaneDivider size="schedule" />
+    <PaneDivider size="preview" />
+    <PaneDivider size="library" />
 
     <div class="player"><AudioPlayer /></div>
 
@@ -309,8 +315,17 @@
 
   .operator {
     display: grid;
-    grid-template-columns: 240px 1fr 1fr;
-    grid-template-rows: auto minmax(0, 1fr) minmax(220px, 34vh) auto;
+    /* The variables are the sizes dragged to, if any (`paneSizes`). The
+       smallest ones match SMALLEST there; they win over a remembered size
+       when the window is too small for it. */
+    grid-template-columns:
+      minmax(200px, var(--schedule-width, 240px))
+      minmax(280px, var(--preview-share, 1fr))
+      minmax(280px, var(--live-share, 1fr));
+    grid-template-rows:
+      auto minmax(240px, 1fr)
+      minmax(180px, var(--library-height, max(220px, 34vh)))
+      auto;
     grid-template-areas:
       "toolbar  toolbar toolbar"
       "schedule preview live"

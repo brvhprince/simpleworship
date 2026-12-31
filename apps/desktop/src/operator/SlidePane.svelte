@@ -223,6 +223,8 @@
 
   .pane {
     --pane-color: var(--sw-preview);
+    /* The large view is sized from the pane's height (cqh, below). */
+    container-type: size;
     background: var(--sw-surface);
     display: flex;
     flex-direction: column;
@@ -268,8 +270,8 @@
   }
 
   .main-view {
-    /* As wide as possible, but never taller than about a third of the window. */
-    width: min(100% - 2 * var(--sw-space-3), 36vh * 16 / 9);
+    /* As wide as possible, but leaving room for the slides below it. */
+    width: min(100% - 2 * var(--sw-space-3), 60cqh * 16 / 9);
     margin: var(--sw-space-3) auto;
     border: 2px solid var(--pane-color);
     border-radius: var(--sw-radius-small);
