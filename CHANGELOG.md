@@ -11,7 +11,7 @@ quicker ways to go live and to delete.
 
 **Please note:** a passage with verses from two or more books needs
 SimpleWorship 0.10.0 or later. An older version opens the schedule, but
-looks up every verse in the first book.
+puts the first book's name on all of the verses and can leave some out.
 
 - **Scripture follows the order you type:** `John 8:15-22, 11-13, 9:2` shows
   John 8:15–22 first, then John 8:11–13, then John 9:2. Each part has its
