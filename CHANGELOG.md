@@ -4,6 +4,23 @@ What changed in each release of SimpleWorship. The newest release is at
 the top. Each release's notes are also shown in the app when it offers the
 update.
 
+## 0.11.0 (1 January 2027)
+
+A space instead of the colon in scripture, as in EasyWorship, and panes you
+can resize. Thank you to King-David02 on GitHub, who asked for both.
+
+- **Type a space instead of the colon:** `jn 3 16` is John 3:16, and
+  `jn 3 16 18` or `jn 3 16-18` is John 3:16–18. The colon works as before.
+  - After a comma, two numbers are a chapter and a verse:
+    `jn 8 15-22, 9 2` is John 8:15–22, then John 9:2. For more verses of
+    the same chapter, use a dash: `jn 8 15-22, 11-13`.
+- **Resize the panes:** drag the line beside the schedule, the one between
+  Preview and Live, or the one above Songs, Text and Scripture.
+  - Double-click a line to go back to the usual size.
+  - Each computer remembers its own sizes. Until you drag a line, the
+    panes are the size they were.
+  - The big slide in Preview and Live grows and shrinks with its pane.
+
 ## 0.10.0 (31 December 2026)
 
 Scripture shown in the order you type it, quicker ways to go live and to
